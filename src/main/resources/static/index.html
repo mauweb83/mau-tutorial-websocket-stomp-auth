@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="IT">
+<head>
+    <title>Mau WebSocket STOMP JWT Test</title>
+    <script src="https://cdn.jsdelivr.net/npm/stompjs/lib/stomp.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+</head>
+<body>
+<h1>WebSocket STOMP JWT Test</h1>
+
+<h2>Login</h2>
+<input type="text" id="usernameInput" placeholder="Username" value="user">
+<input type="password" id="passwordInput" placeholder="Password" value="password">
+<button onclick="login()">Login</button>
+<p id="loginStatus"></p>
+
+<h2>WebSocket</h2>
+<input type="text" id="messageInput" placeholder="Enter your name">
+<button onclick="sendMessage()">Send</button>
+<button onclick="disconnect()">Disconnect</button>
+
+<ul id="messages"></ul>
+
+<script>
+    let stompClient = null;
+    let jwtToken = null;
+
+    function login() {
+        const username = document.getElementById("usernameInput").value;
+        const password = document.getElementById("passwordInput").value;
+
+        axios.post('/login', { username: username, password: password })
+            .then(response => {
+                jwtToken = response.data;
+                document.getElementById("loginStatus").textContent = "Login successful. Token acquired.";
+                connect();
+            })
+            .catch(error => {
+                document.getElementById("loginStatus").textContent = "Login failed: Invalid credentials.";
+            });
+    }
+
+    function connect() {
+        if (!jwtToken) {
+            addMessage("Please log in first.");
+            return;
+        }
+
+        const socket = new WebSocket("ws://localhost:8080/ws");
+        stompClient = Stomp.over(socket);
+
+        const headers = {
+            'Authorization': 'Bearer ' + jwtToken
+        };
+
+        stompClient.connect(headers, function (frame) {
+            console.log('Connected: ' + frame);
+            addMessage("Connection established with JWT.");
+
+            stompClient.subscribe('/topic/greetings', function (message) {
+                addMessage(message.body);
+            });
+        }, function(error) {
+            addMessage("Connection failed: " + error);
+        });
+    }
+
+    function sendMessage() {
+        if (stompClient && stompClient.connected) {
+            const input = document.getElementById("messageInput");
+            stompClient.send("/app/hello", {}, input.value);
+            input.value = '';
+        } else {
+            addMessage("WebSocket not connected. Please connect first.");
+        }
+    }
+
+    function disconnect() {
+        if (stompClient !== null) {
+            stompClient.disconnect();
+            addMessage("Disconnected.");
+        }
+        stompClient = null;
+    }
+
+    function addMessage(msg) {
+        const messages = document.getElementById("messages");
+        const li = document.createElement("li");
+        li.textContent = msg;
+        messages.appendChild(li);
+    }
+</script>
+</body>
+</html>
